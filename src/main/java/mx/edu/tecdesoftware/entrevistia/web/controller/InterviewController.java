@@ -26,6 +26,7 @@ public class InterviewController {
             {
               "resumeId": 1,
               "vacancyId": 3,
+              "questions": 5,
               "messages": []
             }
             """;
@@ -38,7 +39,7 @@ public class InterviewController {
 
     @PostMapping("/messages")
     @Operation(summary = "Next interview turn",
-            description = "Empty messages starts the interview. After 5 answers the reply is the final feedback and finished is true",
+            description = "Empty messages starts the interview. After the chosen number of answers (3-8, default 5) the reply is the final feedback and finished is true",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(examples = @ExampleObject(name = "Start", value = EXAMPLE))))
     @ApiResponse(responseCode = "200", description = "Interviewer turn")
@@ -49,6 +50,6 @@ public class InterviewController {
     public ResponseEntity<InterviewReply> next(@AuthenticationPrincipal Jwt jwt,
                                                @Valid @RequestBody InterviewRequest request) {
         return ResponseEntity.ok(interviewService.next(jwt.getSubject(),
-                request.resumeId(), request.vacancyId(), request.messages()));
+                request.resumeId(), request.vacancyId(), request.questions(), request.messages()));
     }
 }

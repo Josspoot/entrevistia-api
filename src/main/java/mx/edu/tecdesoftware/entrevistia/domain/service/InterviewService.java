@@ -23,7 +23,7 @@ import java.util.Map;
 @Service
 public class InterviewService {
 
-    static final int QUESTIONS = 5;
+    static final int DEFAULT_QUESTIONS = 5;
 
     private static final String INSTRUCTIONS = """
             Eres un entrevistador de recursos humanos de EntrevistIA. Haces una
@@ -77,7 +77,9 @@ public class InterviewService {
     }
 
     public InterviewReply next(String uid, int resumeId, Integer vacancyId,
-                               List<AssistantMessage> messages) {
+                               Integer questions, List<AssistantMessage> messages) {
+        int total = questions == null ? DEFAULT_QUESTIONS : questions;
+
         // Solo el dueño del CV puede usarlo
         String cv = resumeRepository.getText(uid, resumeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "CV no encontrado"));
@@ -97,9 +99,9 @@ public class InterviewService {
 
         // Cada mensaje del usuario es una respuesta (la entrevista la abre la IA)
         int answers = (int) messages.stream().filter(m -> "user".equals(m.role())).count();
-        boolean finish = answers >= QUESTIONS;
-        String step = finish ? FINISH.formatted(QUESTIONS)
-                : NEXT.formatted(answers, QUESTIONS, answers + 1);
+        boolean finish = answers >= total;
+        String step = finish ? FINISH.formatted(total)
+                : NEXT.formatted(answers, total, answers + 1);
 
         String system = INSTRUCTIONS.formatted(step, cv, vacancyText);
 
