@@ -17,6 +17,9 @@ import java.util.Map;
 /**
  * Cliente REST mínimo de la API de Gemini (generateContent).
  * La llave vive solo aquí, en el servidor: nunca viaja a la app.
+ *
+ * Si el modelo principal está saturado (Google responde 503 o no contesta),
+ * se reintenta una vez con el modelo de respaldo.
  */
 @Component
 public class GeminiClient {
@@ -25,15 +28,16 @@ public class GeminiClient {
 
     private final RestClient restClient;
     private final String apiKey;
-    private final String model;
+    private final List<String> models; // principal y respaldo
 
     public GeminiClient(@Value("${gemini.api-key:}") String apiKey,
-                        @Value("${gemini.model:gemini-flash-latest}") String model) {
+                        @Value("${gemini.model:gemini-flash-lite-latest}") String model,
+                        @Value("${gemini.fallback-model:gemini-flash-latest}") String fallback) {
         this.apiKey = apiKey;
-        this.model = model;
+        this.models = model.equals(fallback) ? List.of(model) : List.of(model, fallback);
         var timeouts = new SimpleClientHttpRequestFactory();
         timeouts.setConnectTimeout(Duration.ofSeconds(10));
-        timeouts.setReadTimeout(Duration.ofSeconds(40));
+        timeouts.setReadTimeout(Duration.ofSeconds(25)); // 2 intentos caben en el tiempo de la app
         this.restClient = RestClient.builder()
                 .baseUrl(BASE_URL)
                 .requestFactory(timeouts)
@@ -56,22 +60,30 @@ public class GeminiClient {
                 history,
                 new GenerationConfig(0.4, "application/json", responseSchema));
 
-        try {
-            Response response = restClient.post()
-                    .uri("/models/{model}:generateContent", model)
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(Response.class);
-            return firstText(response);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Se alcanzó el límite de uso de la IA. Intenta en un minuto.");
-        } catch (RestClientException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "La IA no respondió. Intenta de nuevo.", e);
+        RestClientException lastError = null;
+        for (String model : models) {
+            try {
+                Response response = restClient.post()
+                        .uri("/models/{model}:generateContent", model)
+                        .header("x-goog-api-key", apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(request)
+                        .retrieve()
+                        .body(Response.class);
+                return firstText(response);
+            } catch (HttpClientErrorException.TooManyRequests e) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Se alcanzó el límite de uso de la IA. Intenta en un minuto.");
+            } catch (HttpClientErrorException e) {
+                // 400/401/403/404: error de la petición o de la llave; reintentar no sirve
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "La IA rechazó la petición. Revisa la configuración.", e);
+            } catch (RestClientException e) {
+                lastError = e; // 5xx o tiempo agotado: probar con el siguiente modelo
+            }
         }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "La IA no respondió. Intenta de nuevo.", lastError);
     }
 
     private String firstText(Response response) {
