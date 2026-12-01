@@ -50,6 +50,7 @@ public class InterviewController {
     public ResponseEntity<InterviewReply> next(@AuthenticationPrincipal Jwt jwt,
                                                @Valid @RequestBody InterviewRequest request) {
         return ResponseEntity.ok(interviewService.next(jwt.getSubject(),
-                request.resumeId(), request.vacancyId(), request.questions(), request.messages()));
+                request.resumeId(), request.vacancyId(), request.questions(),
+                request.conversationId(), request.messages()));
     }
 }

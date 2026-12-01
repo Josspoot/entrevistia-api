@@ -11,6 +11,8 @@ import mx.edu.tecdesoftware.entrevistia.domain.AssistantReply;
 import mx.edu.tecdesoftware.entrevistia.domain.AssistantRequest;
 import mx.edu.tecdesoftware.entrevistia.domain.service.AssistantService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -43,7 +45,9 @@ public class AssistantController {
     @ApiResponse(responseCode = "400", description = "Invalid conversation")
     @ApiResponse(responseCode = "429", description = "AI quota reached")
     @ApiResponse(responseCode = "503", description = "AI not configured or not available")
-    public ResponseEntity<AssistantReply> ask(@Valid @RequestBody AssistantRequest request) {
-        return ResponseEntity.ok(assistantService.ask(request.messages()));
+    public ResponseEntity<AssistantReply> ask(@AuthenticationPrincipal Jwt jwt,
+                                              @Valid @RequestBody AssistantRequest request) {
+        return ResponseEntity.ok(assistantService.ask(jwt.getSubject(),
+                request.conversationId(), request.messages()));
     }
 }

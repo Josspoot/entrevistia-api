@@ -42,7 +42,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/vacancies/**", "/categories/**").permitAll()
-                        .requestMatchers("/vacancies/**", "/assistant/**", "/resumes/**", "/interviews/**").authenticated()
+                        .requestMatchers("/vacancies/**", "/assistant/**", "/resumes/**", "/interviews/**", "/conversations/**").authenticated()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();

@@ -67,17 +67,21 @@ public class InterviewService {
     private final VacancyRepository vacancyRepository;
     private final GeminiClient gemini;
     private final JsonMapper jsonMapper;
+    private final ConversationService conversations;
 
     public InterviewService(ResumeRepository resumeRepository, VacancyRepository vacancyRepository,
-                            GeminiClient gemini, JsonMapper jsonMapper) {
+                            GeminiClient gemini, JsonMapper jsonMapper,
+                            ConversationService conversations) {
         this.resumeRepository = resumeRepository;
         this.vacancyRepository = vacancyRepository;
         this.gemini = gemini;
         this.jsonMapper = jsonMapper;
+        this.conversations = conversations;
     }
 
     public InterviewReply next(String uid, int resumeId, Integer vacancyId,
-                               Integer questions, List<AssistantMessage> messages) {
+                               Integer questions, Integer conversationId,
+                               List<AssistantMessage> messages) {
         int total = questions == null ? DEFAULT_QUESTIONS : questions;
 
         // Solo el dueño del CV puede usarlo
@@ -85,9 +89,11 @@ public class InterviewService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "CV no encontrado"));
 
         String vacancyText = "VACANTE: ninguna (entrevista general según el CV)";
+        String title = "Entrevista general"; // título en el historial
         if (vacancyId != null) {
             Vacancy v = vacancyRepository.getVacancy(vacancyId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "La vacante no existe"));
+            title = v.getTitle() + " · " + v.getCompany();
             vacancyText = "VACANTE: " + v.getTitle() + " en " + v.getCompany()
                     + "\nRequisitos: " + (v.getRequirements() == null ? "" : v.getRequirements());
         }
@@ -113,8 +119,12 @@ public class InterviewService {
         }
 
         InterviewReply reply = parse(gemini.generate(system, history, REPLY_SCHEMA));
+        // Se guarda el turno en el historial (en el primero no hay respuesta del usuario)
+        String userText = messages.isEmpty() ? null : messages.getLast().text();
+        int savedId = conversations.saveTurn(uid, "INTERVIEW", conversationId, title,
+                resumeId, vacancyId, userText, reply.reply(), null, finish);
         // El servidor decide cuándo termina, no la IA
-        return new InterviewReply(reply.reply(), finish);
+        return new InterviewReply(reply.reply(), finish, savedId);
     }
 
     private InterviewReply parse(String json) {

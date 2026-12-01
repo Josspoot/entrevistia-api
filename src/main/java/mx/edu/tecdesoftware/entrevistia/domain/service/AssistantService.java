@@ -55,15 +55,17 @@ public class AssistantService {
     private final VacancyRepository vacancyRepository;
     private final GeminiClient gemini;
     private final JsonMapper jsonMapper;
+    private final ConversationService conversations;
 
     public AssistantService(VacancyRepository vacancyRepository, GeminiClient gemini,
-                            JsonMapper jsonMapper) {
+                            JsonMapper jsonMapper, ConversationService conversations) {
         this.vacancyRepository = vacancyRepository;
         this.gemini = gemini;
         this.jsonMapper = jsonMapper;
+        this.conversations = conversations;
     }
 
-    public AssistantReply ask(List<AssistantMessage> messages) {
+    public AssistantReply ask(String uid, Integer conversationId, List<AssistantMessage> messages) {
         if (!"user".equals(messages.getLast().role())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "El último mensaje debe ser del usuario");
@@ -91,7 +93,11 @@ public class AssistantService {
         List<Integer> ids = reply.vacancyIds() == null ? List.of()
                 : reply.vacancyIds().stream().filter(validIds::contains).distinct().limit(5).toList();
 
-        return new AssistantReply(reply.reply(), ids);
+        // Se guarda el turno en el historial (el título es la primera pregunta)
+        int savedId = conversations.saveTurn(uid, "ASSISTANT", conversationId,
+                messages.getFirst().text(), null, null,
+                messages.getLast().text(), reply.reply(), ids, false);
+        return new AssistantReply(reply.reply(), ids, savedId);
     }
 
     private AssistantReply parse(String json) {

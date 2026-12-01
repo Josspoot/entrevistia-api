@@ -19,5 +19,7 @@ public record InterviewRequest(
         Integer vacancyId,
         @Min(3) @Max(8) Integer questions,
         // 8 preguntas + 8 respuestas como máximo
-        @NotNull @Size(max = 16) List<@Valid AssistantMessage> messages) {
+        @NotNull @Size(max = 16) List<@Valid AssistantMessage> messages,
+        // null en el primer turno; después, el que regresó el servidor
+        Integer conversationId) {
 }

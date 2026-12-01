@@ -7,9 +7,12 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
- * La app manda la conversación completa (el servidor no guarda historial).
+ * La app manda la conversación completa; la IA no tiene memoria entre turnos.
  * Se limita a 20 mensajes para controlar el consumo de la IA.
+ * conversationId: null en el primer mensaje; después, el que regresó el servidor
+ * (así cada turno se guarda en la misma conversación del historial).
  */
 public record AssistantRequest(
-        @NotEmpty @Size(max = 20) List<@Valid AssistantMessage> messages) {
+        @NotEmpty @Size(max = 20) List<@Valid AssistantMessage> messages,
+        Integer conversationId) {
 }
