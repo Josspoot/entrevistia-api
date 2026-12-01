@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -85,6 +86,45 @@ public class GeminiClient {
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "La IA no respondió. Intenta de nuevo.", lastError);
     }
+
+    /**
+     * Crea un token temporal de un solo uso para que la app se conecte
+     * directo a la Live API (voz en tiempo real) sin conocer la llave.
+     * [setup] fija modelo, voz e instrucciones: la app no los puede cambiar.
+     * La sesión debe empezar en 1 minuto y el token vence en 30.
+     */
+    public String createLiveToken(Map<String, Object> setup) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "La voz no está configurada (falta gemini.api-key)");
+        }
+        Instant now = Instant.now();
+        var body = Map.of(
+                "uses", 1,
+                "expireTime", now.plus(Duration.ofMinutes(30)).toString(),
+                "newSessionExpireTime", now.plus(Duration.ofMinutes(1)).toString(),
+                "bidiGenerateContentSetup", setup);
+        try {
+            TokenResponse token = restClient.post()
+                    .uri("https://generativelanguage.googleapis.com/v1alpha/auth_tokens")
+                    .header("x-goog-api-key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(TokenResponse.class);
+            if (token == null || token.name() == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudo iniciar la llamada");
+            }
+            return token.name();
+        } catch (HttpClientErrorException.TooManyRequests e) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Se alcanzó el límite de uso de la IA. Intenta en un minuto.");
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudo iniciar la llamada", e);
+        }
+    }
+
+    record TokenResponse(String name) {}
 
     private String firstText(Response response) {
         if (response == null || response.candidates() == null || response.candidates().isEmpty()) {

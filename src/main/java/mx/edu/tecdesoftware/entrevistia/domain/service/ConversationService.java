@@ -45,6 +45,18 @@ public class ConversationService {
         return true;
     }
 
+    /** Guarda de una vez todos los turnos de una llamada de voz terminada. */
+    @Transactional
+    public int saveTranscript(String uid, String title,
+                              List<mx.edu.tecdesoftware.entrevistia.domain.AssistantMessage> turns) {
+        int id = repository.create(uid, "ASSISTANT", title, null, null).id();
+        for (var t : turns) {
+            repository.addMessage(id, t.role(), t.text(), null);
+        }
+        repository.touch(id, true);
+        return id;
+    }
+
     /**
      * Guarda un turno: el mensaje del usuario (si hay) y la respuesta de la IA.
      * Si conversationId es null crea la conversación con [title].

@@ -71,12 +71,8 @@ public class AssistantService {
                     "El último mensaje debe ser del usuario");
         }
 
-        List<Vacancy> catalog = vacancyRepository.getAll().stream()
-                .filter(v -> Boolean.TRUE.equals(v.getActive()))
-                .toList();
-
-        String system = INSTRUCTIONS.formatted(
-                catalog.stream().map(this::line).collect(Collectors.joining("\n")));
+        List<Vacancy> catalog = activeCatalog();
+        String system = INSTRUCTIONS.formatted(catalogText(catalog));
 
         // Nuestro rol "assistant" se llama "model" en Gemini
         List<GeminiClient.Content> history = messages.stream()
@@ -112,6 +108,18 @@ public class AssistantService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "La IA devolvió un formato inesperado", e);
         }
+    }
+
+    /** Vacantes activas (las únicas que puede recomendar la IA). */
+    public List<Vacancy> activeCatalog() {
+        return vacancyRepository.getAll().stream()
+                .filter(v -> Boolean.TRUE.equals(v.getActive()))
+                .toList();
+    }
+
+    /** Una línea por vacante: lo que se inyecta en las instrucciones de la IA. */
+    public String catalogText(List<Vacancy> catalog) {
+        return catalog.stream().map(this::line).collect(Collectors.joining("\n"));
     }
 
     private String line(Vacancy v) {
