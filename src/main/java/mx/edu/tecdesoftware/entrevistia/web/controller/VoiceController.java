@@ -37,7 +37,20 @@ public class VoiceController {
     @ApiResponse(responseCode = "503", description = "AI not configured or not available")
     public VoiceSession start(@AuthenticationPrincipal Jwt jwt,
                               @Parameter(description = "Kore, Aoede, Puck or Charon")
-                              @RequestParam(value = "voice", required = false) String voice) {
+                              @RequestParam(value = "voice", required = false) String voice,
+                              @Parameter(description = "assistant (default) or interview")
+                              @RequestParam(value = "mode", defaultValue = "assistant") String mode,
+                              @RequestParam(value = "resumeId", required = false) Integer resumeId,
+                              @RequestParam(value = "vacancyId", required = false) Integer vacancyId,
+                              @Parameter(description = "Interview questions, 3 to 8")
+                              @RequestParam(value = "questions", required = false) Integer questions) {
+        if ("interview".equals(mode)) {
+            if (resumeId == null) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Falta resumeId para la entrevista");
+            }
+            return voiceService.startInterview(jwt.getSubject(), voice, resumeId, vacancyId, questions);
+        }
         return voiceService.startSession(voice);
     }
 
@@ -47,7 +60,7 @@ public class VoiceController {
     @ApiResponse(responseCode = "400", description = "Empty call")
     public ResponseEntity<Map<String, Integer>> save(@AuthenticationPrincipal Jwt jwt,
                                                      @Valid @RequestBody VoiceTranscript transcript) {
-        int id = voiceService.saveTranscript(jwt.getSubject(), transcript.turns());
+        int id = voiceService.saveTranscript(jwt.getSubject(), transcript);
         return ResponseEntity.ok(Map.of("conversationId", id));
     }
 }
